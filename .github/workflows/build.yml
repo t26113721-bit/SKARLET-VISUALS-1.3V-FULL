@@ -1,0 +1,62 @@
+
+name: Build SKARLET VISUALS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11'
+
+      - name: Extract source ZIP
+        run: |
+          mkdir -p extracted
+          find . -maxdepth 3 -type f -name '*.zip' \
+            -exec unzip -oq {} -d extracted \;
+
+      - name: Find Gradle project
+        id: project
+        shell: bash
+        run: |
+          FILE=$(find . -type f -name settings.gradle \
+            -not -path '*/.gradle/*' | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Gradle project not found!"
+            exit 1
+          fi
+
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Fix Fabric Loom repositories
+        run: |
+          sed -i 's/FAIL_ON_PROJECT_REPOS/PREFER_PROJECT/g' \
+            "${{ steps.project.outputs.dir }}/settings.gradle"
+
+      - name: Build JAR
+        run: |
+          gradle -p "${{ steps.project.outputs.dir }}" clean build
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: SKARLET-VISUALS-1.3V
+          path: '**/build/libs/*.jar'
+          if-no-files-found: error
+          
