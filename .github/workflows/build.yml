@@ -1,5 +1,4 @@
-
-name: Build SKARLET VISUALS 1.3V
+name: Build SKARLET VISUALS 1.3V FULL
 
 on:
   push:
@@ -22,27 +21,34 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 8.11
+      - name: Find and extract source ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Source ZIP not found!"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+          SETTINGS=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found inside ZIP!"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11'
 
-      - name: Fix Fabric Loom repository mode
-        run: |
-          SETTINGS="source/SKARLET-CLIENT/settings.gradle"
-          if [ ! -f "$SETTINGS" ]; then
-            echo "Gradle settings file not found!"
-            exit 1
-          fi
-          sed -i 's/FAIL_ON_PROJECT_REPOS/PREFER_PROJECT/g' "$SETTINGS"
-
       - name: Build mod
-        run: gradle -p source/SKARLET-CLIENT --no-daemon clean build
+        run: gradle -p "$PROJECT_DIR" --no-daemon clean build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: SKARLET-VISUALS-1.3V
-          path: source/SKARLET-CLIENT/build/libs/*.jar
+          name: SKARLET-VISUALS-1.3V-FULL
+          path: extracted/**/build/libs/*.jar
           if-no-files-found: error
-          
