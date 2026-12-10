@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v5
 
       - name: Setup Java 21
@@ -24,19 +24,28 @@ jobs:
       - name: Extract source archive
         run: |
           set -e
-          mkdir -p project
-          unzip -q *.zip -d archive
+          mkdir -p archive project
+
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "Source ZIP not found!"
+            exit 1
+          fi
+
+          unzip -q "$ZIP" -d archive
+
           SOURCE=$(find archive -name '*sources*.jar' | head -n 1)
 
           if [ -z "$SOURCE" ]; then
-            echo "Source archive not found"
+            echo "Sources JAR not found!"
             exit 1
           fi
 
           cd project
           unzip -q "../$SOURCE"
 
-      - name: Create Gradle project
+      - name: Create Gradle configuration
         run: |
           cd project
 
@@ -50,12 +59,13 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = 'SKARLET-VISUALS'
           EOF
 
           cat > build.gradle <<'EOF'
           plugins {
-              id 'fabric-loom' version '1.9-SNAPSHOT'
+              id 'fabric-loom' version '1.9.2'
           }
 
           version = '1.3V'
@@ -63,12 +73,14 @@ jobs:
 
           repositories {
               mavenCentral()
-              maven { url = 'https://maven.fabricmc.net/' }
+              maven {
+                  url = 'https://maven.fabricmc.net/'
+              }
           }
 
           dependencies {
               minecraft 'com.mojang:minecraft:1.21.4'
-              mappings 'net.fabricmc:intermediary:1.21.4:v2'
+              mappings 'net.fabricmc:yarn:1.21.4+build.8:v2'
               modImplementation 'net.fabricmc:fabric-loader:0.16.10'
               modImplementation 'net.fabricmc.fabric-api:fabric-api:0.119.3+1.21.4'
           }
@@ -80,6 +92,7 @@ jobs:
           EOF
 
           mkdir -p src/main/java src/main/resources
+
           cp -r com src/main/java/
           cp -r assets src/main/resources/ 2>/dev/null || true
           cp fabric.mod.json src/main/resources/
@@ -90,8 +103,8 @@ jobs:
         with:
           gradle-version: '8.11'
 
-      - name: Build
-        run: gradle -p project build --no-daemon
+      - name: Build mod
+        run: gradle -p project clean build --no-daemon
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
